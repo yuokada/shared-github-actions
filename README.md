@@ -31,8 +31,6 @@ jobs:
 
 Approval is enabled by default. To also squash merge eligible Dependabot pull requests with administrator privileges, set `merge: true` under `with` and grant `contents: write` alongside `pull-requests: write`. For merge-only calls, also set `approve: false`. Renovate pull requests are eligible for approval only.
 
-Existing callers can continue using `autoapprove-dependabot.yml` and `automerge-dependabot.yml`. To combine two existing calls into one, use `dependency-updates.yml` with `merge: true` and both write permissions.
-
 ## Documentation
 
 - [Reusing workflows in GitHub Docs](https://docs.github.com/en/actions/using-workflows/reusing-workflows)
