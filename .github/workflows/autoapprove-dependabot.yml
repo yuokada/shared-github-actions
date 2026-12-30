@@ -1,5 +1,5 @@
 ---
-name: Dependabot auto-approve
+name: Dependency update auto-approve
 
 on:
   workflow_call:
@@ -14,16 +14,64 @@ permissions:
 
 jobs:
   auto-approve:
+    if: >-
+      inputs.actor == 'dependabot[bot]' ||
+      (inputs.actor == 'renovate[bot]' && github.event.pull_request.user.login == 'renovate[bot]')
     runs-on: ubuntu-latest
-    if: ${{ inputs.actor }} == 'dependabot[bot]'
     steps:
       - name: Dependabot metadata
+        if: inputs.actor == 'dependabot[bot]'
         id: metadata
         uses: dependabot/fetch-metadata@v3
 
+      - name: Check Renovate update types
+        if: inputs.actor == 'renovate[bot]'
+        id: renovate
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+
+          def table_cells(line):
+              cells = re.split(r"(?<!\\)\|", line.strip())
+              return [cell.strip() for cell in cells[1:-1]] if cells[0] == cells[-1] == "" else []
+
+          def is_minor_or_patch(body):
+              # Read the update table before the release notes.
+              description = ("\n" + body).partition("\n### Release Notes\n")[0]
+              _, _, summary = description.partition("\nThis PR contains the following updates:\n")
+              table = summary.lstrip("\n").partition("\n\n")[0].splitlines()
+              if len(table) < 3:
+                  return False
+
+              columns = table_cells(table[0])
+              if columns.count("Update") != 1 or "Package" not in columns:
+                  return False
+              if table_cells(table[1]) != ["---"] * len(columns):
+                  return False
+
+              update = columns.index("Update")
+              rows = map(table_cells, table[2:])
+              return all(len(row) == len(columns) and row[update] in {"minor", "patch"} for row in rows)
+
+          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as event:
+              body = json.load(event)["pull_request"].get("body") or ""
+          if is_minor_or_patch(body):
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                  print("eligible=true", file=output)
+          PY
+
       - name: Approve the pull request
-        run: gh pr review --approve "${{ github.event.pull_request.html_url }}"
-        if: steps.metadata.outputs.update-type == 'version-update:semver-minor' || steps.metadata.outputs.update-type == 'version-update:semver-patch'
+        if: >-
+          steps.metadata.outputs.update-type == 'version-update:semver-minor' ||
+          steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
+          steps.renovate.outputs.eligible == 'true'
+        run: >-
+          gh api --hostname "${GITHUB_SERVER_URL#*://}"
+          "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/reviews"
+          -f event=APPROVE -f commit_id="$PR_HEAD_SHA" --silent
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}

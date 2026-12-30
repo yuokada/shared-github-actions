@@ -9,23 +9,24 @@ on:
         required: true
         type: string
 
-# permissions: write-all
 permissions:
   pull-requests: write
   contents: write
 
 jobs:
   auto-merge:
+    if: inputs.actor == 'dependabot[bot]'
     runs-on: ubuntu-latest
-    if: ${{ inputs.actor }} == 'dependabot[bot]'
     steps:
       - name: Dependabot metadata
         id: metadata
         uses: dependabot/fetch-metadata@v3
 
-      - name: Enable Pull Request Automerge
-        run: gh pr merge --squash --admin "${{ github.event.pull_request.html_url }}"
-        if: steps.metadata.outputs.update-type == 'version-update:semver-minor' || steps.metadata.outputs.update-type == 'version-update:semver-patch'
+      - name: Merge the pull request
+        if: >-
+          steps.metadata.outputs.update-type == 'version-update:semver-minor' ||
+          steps.metadata.outputs.update-type == 'version-update:semver-patch'
+        run: gh pr merge --squash --admin "$PR_URL"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
