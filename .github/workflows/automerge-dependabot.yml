@@ -15,18 +15,8 @@ permissions:
 
 jobs:
   auto-merge:
-    if: inputs.actor == 'dependabot[bot]'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Dependabot metadata
-        id: metadata
-        uses: dependabot/fetch-metadata@v3
-
-      - name: Merge the pull request
-        if: >-
-          steps.metadata.outputs.update-type == 'version-update:semver-minor' ||
-          steps.metadata.outputs.update-type == 'version-update:semver-patch'
-        run: gh pr merge --squash --admin "$PR_URL"
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
+    uses: ./.github/workflows/dependency-updates.yml
+    with:
+      actor: ${{ inputs.actor }}
+      approve: false
+      merge: true
